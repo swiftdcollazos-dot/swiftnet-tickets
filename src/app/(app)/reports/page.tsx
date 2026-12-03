@@ -5,7 +5,6 @@ import { requireUser } from "@/lib/supabase/server";
 import { isOwner, permissions } from "@/lib/owner";
 import { computeTotals, contractStartMonth, entryMinutes, formatMoney, notBilled } from "@/lib/billing";
 import { formatDate, todayLocal } from "@/lib/time";
-import { estimateMiles } from "@/lib/card";
 import { billingType, jobItemParts, rulesOf, type ClientType, type Settings, type Ticket } from "@/lib/types";
 import { Loading } from "@/components/loading";
 
@@ -79,7 +78,6 @@ async function ReportBody({ searchParams }: { searchParams: PageProps<"/reports"
   const to = typeof params.to === "string" && DATE.test(params.to) ? params.to : monthEnd;
 
   const owner = isOwner(user.email);
-  const canSeeCard = permissions(user).office;
   const jobSelect =
     "*, clients!inner(name, client_type, internal), time_entries(started_at, ended_at, technician_id), ticket_parts(qty, unit_price_cents), expense_items(amount_cents, markup_pct)";
   const [
@@ -264,8 +262,6 @@ async function ReportBody({ searchParams }: { searchParams: PageProps<"/reports"
         />
       )}
 
-      {canSeeCard && <MilesReport from={from} to={to} />}
-
       <Table
         title="By type"
         head={["Type", "Jobs", "Worked", "Billed", "Money"]}
@@ -299,47 +295,6 @@ async function ReportBody({ searchParams }: { searchParams: PageProps<"/reports"
     </div>
   );
 }
-
-/**
- * AAdvantage miles from Office > Credit card usage: expected from each month's charges (1 mile per $1), and the
- * miles the bank printed. Statements count in the period by their statement date.
- */
-async function MilesReport({ from, to }: { from: string; to: string }) {
-  const { supabase } = await requireUser();
-  const { data, error } = await supabase
-    .from("card_statements")
-    .select("statement_month, statement_date, card_name, charges_cents, miles_earned")
-    .order("statement_date");
-  if (error || !data?.length) return null;
-  const rows = (data as { statement_month: string; statement_date: string; card_name: string; charges_cents: number; miles_earned: number | null }[]).map((r) => ({
-    ...r,
-    expected: estimateMiles(r.charges_cents),
-  }));
-  const inRange = rows.filter((r) => r.statement_date >= from && r.statement_date <= to);
-  const sum = (list: typeof rows, key: "expected" | "miles_earned") => list.reduce((s, r) => s + (r[key] ?? 0), 0);
-  const miles = (n: number) => n.toLocaleString("en-US");
-  const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
-  return (
-    <>
-      <div className="grid grid-cols-2 gap-2">
-        <Stat label="✈️ AA miles, this period" value={miles(sum(inRange, "expected"))} note={`expected from ${usd(inRange.reduce((s, r) => s + r.charges_cents, 0))} in card charges`} />
-        <Stat label="✈️ AA miles, all months" value={miles(sum(rows, "expected"))} note={`${miles(sum(rows, "miles_earned"))} confirmed on statements so far`} />
-      </div>
-      <Table
-        title="AAdvantage miles by month"
-        head={["Spending in", "Charged", "Expected", "Printed on statement"]}
-        rows={rows.slice(-12).map((r) => [monthName(r.statement_month), usd(r.charges_cents), miles(r.expected), r.miles_earned != null ? miles(r.miles_earned) : "—"])}
-        foot={["Total", usd(rows.reduce((s, r) => s + r.charges_cents, 0)), miles(sum(rows, "expected")), miles(sum(rows, "miles_earned"))]}
-      />
-      <p className="-mt-4 text-xs text-slate-500">
-        Expected miles are 1 per $1 charged on the card (Office &gt; Credit card usage). The bank prints the miles a month late, for the statement before, so the last column lags. Check your AAdvantage account for the live balance.
-      </p>
-    </>
-  );
-}
-
-/** Card statements are in US dollars. */
-const usd = (cents: number) => formatMoney(cents);
 
 function Stat({ label, value, note }: { label: string; value: string; note: string }) {
   return (

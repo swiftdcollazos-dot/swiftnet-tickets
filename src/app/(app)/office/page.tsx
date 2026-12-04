@@ -10,7 +10,8 @@ import { resaleCents, TOT_RATE_PCT } from "@/lib/types";
 import { Loading } from "@/components/loading";
 import { ConfirmButton } from "@/components/confirm-button";
 import { recordTot } from "@/app/actions";
-import { TOT_CATEGORY, TOT_VENDOR, totFor, type Tot } from "@/lib/tot";
+import { TOT_CATEGORY, TOT_VENDOR, receivedBetween, totFor, type Tot } from "@/lib/tot";
+import { crossCheck, summarize, totOn, type BankLine } from "@/lib/bank";
 import { estimateMiles, monthLabel, possibleDuplicates, REVIEW_CATEGORY, type CardLine } from "@/lib/card";
 
 export default function OfficePage() {
@@ -94,6 +95,11 @@ async function Office() {
         <CardTile />
       </Suspense>
       {owner && <TotTile today={today} />}
+      {owner && (
+        <Suspense fallback={<div className="card border-l-4 border-l-emerald-600"><p className="label">🏦 Bank statements</p></div>}>
+          <BankTile />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -193,5 +199,51 @@ async function TotTile({ today }: { today: string }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** The latest bank statement: TOT on the money customers paid, checked against the payments marked in the app. Owner only. */
+async function BankTile() {
+  const { supabase } = await requireUser();
+  const { data: latest, error } = await supabase
+    .from("bank_statements")
+    .select("id, statement_month, currency")
+    .order("statement_month", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const head = <p className="label">🏦 Bank statements</p>;
+  if (error || !latest) {
+    return (
+      <Link href="/office/bank" className="card block border-l-4 border-l-emerald-600 hover:bg-slate-50">
+        {head}
+        <p className="text-sm text-slate-500">{error ? "Run setup/bank-statements.sql in Supabase to turn this on." : "No statements yet · upload last month's"}</p>
+      </Link>
+    );
+  }
+  const month = latest.statement_month as string;
+  const [{ data: lines }, app] = await Promise.all([
+    supabase.from("bank_transactions").select("id, statement_id, posted_on, description, kind, amount_cents, notes").eq("statement_id", latest.id),
+    receivedBetween(supabase, `${month}-01`, lastDay(`${month}-01`)).catch(() => null),
+  ]);
+  const ls = ((lines ?? []) as BankLine[]).map((l) => ({ ...l, amount_cents: Number(l.amount_cents) }));
+  const sum = summarize(ls);
+  const check = app ? crossCheck(ls, app) : null;
+  const gap = check ? sum.totBaseCents - check.appCents : 0;
+  return (
+    <Link href="/office/bank" className="card block border-l-4 border-l-emerald-600 hover:bg-slate-50">
+      {head}
+      <p className="text-3xl font-bold">{formatMoney(sum.totCents, (latest.currency as string) || "USD")}</p>
+      <p className="text-sm text-slate-500">
+        TOT for {monthLabel(month)} on {formatMoney(sum.totBaseCents)} from customers · {formatMoney(sum.moneyInCents)} came in
+      </p>
+      {check &&
+        (Math.abs(gap) > 100 ? (
+          <p className="text-sm font-semibold text-red-700">
+            App has {formatMoney(check.appCents)} paid (TOT {formatMoney(totOn(check.appCents))}): {gap > 0 ? "bank" : "app"} is {formatMoney(Math.abs(gap))} higher
+          </p>
+        ) : (
+          <p className="text-sm font-semibold text-emerald-700">✓ Matches the {formatMoney(check.appCents)} marked paid in the app</p>
+        ))}
+    </Link>
   );
 }

@@ -16,7 +16,7 @@ const toCents = (s: string) => Math.round((Number(s.replace(/[$,\s]/g, "")) || 0
 const show = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const money = (n: number) => (n ? n.toFixed(2) : "");
 
-function readAsDataUrl(file: File): Promise<string> {
+export function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
@@ -26,7 +26,7 @@ function readAsDataUrl(file: File): Promise<string> {
 }
 
 /** SHA-256 of a file, to recognise the same statement uploaded twice. */
-async function fileHash(f: File): Promise<string> {
+export async function fileHash(f: File): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", await f.arrayBuffer());
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

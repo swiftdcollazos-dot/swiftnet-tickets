@@ -378,3 +378,45 @@ alter table public.card_statements add column if not exists miles_earned integer
 -- Credit card usage: remember each uploaded statement file, so the same file is caught before it is scanned again.
 alter table public.card_statements add column if not exists file_hash text;
 create index if not exists card_statements_file_hash_idx on public.card_statements (file_hash);
+
+-- ============================================================
+-- Office > Bank statements (owner only): the business account month by month, and TOT on money received.
+create table if not exists public.bank_statements (
+  id                     uuid primary key default gen_random_uuid(),
+  account_name           text not null default '',
+  statement_month        text not null,            -- 'YYYY-MM'
+  period_start           date,
+  period_end             date not null,
+  currency               text not null default 'USD',
+  opening_balance_cents  bigint not null default 0,
+  money_in_cents         bigint not null default 0,  -- total deposits printed on the statement
+  money_out_cents        bigint not null default 0,  -- total withdrawals printed on the statement
+  closing_balance_cents  bigint not null default 0,
+  file_hash              text,
+  notes                  text not null default '',
+  created_at             timestamptz not null default now(),
+  unique (account_name, statement_month)
+);
+create index if not exists bank_statements_file_hash_idx on public.bank_statements (file_hash);
+alter table public.bank_statements enable row level security;
+drop policy if exists "owner only" on public.bank_statements;
+create policy "owner only" on public.bank_statements for all to authenticated
+  using (lower(auth.jwt() ->> 'email') = 'david@swiftnetit.com')
+  with check (lower(auth.jwt() ->> 'email') = 'david@swiftnetit.com');
+
+-- Each line: money in is positive, money out is negative. kind says what it is; only 'Customer payment' counts for TOT.
+create table if not exists public.bank_transactions (
+  id           uuid primary key default gen_random_uuid(),
+  statement_id uuid not null references public.bank_statements (id) on delete cascade,
+  posted_on    date not null,
+  description  text not null default '',
+  kind         text not null default 'Other',
+  amount_cents bigint not null default 0,
+  notes        text not null default ''
+);
+create index if not exists bank_transactions_statement_idx on public.bank_transactions (statement_id);
+alter table public.bank_transactions enable row level security;
+drop policy if exists "owner only" on public.bank_transactions;
+create policy "owner only" on public.bank_transactions for all to authenticated
+  using (lower(auth.jwt() ->> 'email') = 'david@swiftnetit.com')
+  with check (lower(auth.jwt() ->> 'email') = 'david@swiftnetit.com');

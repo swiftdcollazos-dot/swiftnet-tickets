@@ -15,6 +15,8 @@ export const MONEY_OUT_KINDS = [
   "Supplier or purchase",
   "Salaries and payroll",
   "Rent and utilities",
+  "Insurance",
+  "Employee reimbursable expense",
   "Credit card payment",
   "Taxes",
   "Bank fees",
@@ -54,6 +56,8 @@ export function guessKind(description: string, cents: number): string {
   if (/CREDIT CARD|CARD PAYMENT|VISA|MASTERCARD|AMEX/.test(d)) return "Credit card payment";
   if (/\bTAX|BELASTING|RECEIVER|TOT\b|WAGE TAX/.test(d)) return "Taxes";
   if (/SALARY|SALARIES|PAYROLL|WAGES|SZV|SVB/.test(d)) return "Salaries and payroll";
+  if (/INSURANCE|ASSURANTIE|NAGICO|ENNIA|GUARDIAN|FATUM/.test(d)) return "Insurance";
+  if (/REIMBURS|EXPENSE CLAIM/.test(d)) return "Employee reimbursable expense";
   if (/GEBE|\bRENT\b|ELECTRIC|WATER|TELEM|FLOW|INTERNET/.test(d)) return "Rent and utilities";
   if (/OWN ACC|BETWEEN ACC|TO SAVINGS/.test(d)) return "Transfer to own account";
   return "Supplier or purchase";

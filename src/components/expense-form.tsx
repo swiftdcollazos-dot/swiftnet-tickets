@@ -39,7 +39,7 @@ const dollars = (cents: number) => (cents ? (cents / 100).toFixed(2) : "");
 type Values = { spent_on: string; vendor: string; category: string; description: string; amount: string; tax: string; payment_method: string; vehicle: string; period_from: string; period_to: string };
 
 /** Markups offered when an item is bought to resell to a customer. */
-const MARKUPS = [10, 15, 20, 25];
+const MARKUPS = [10, 15, 20, 25, 30, 40, 50];
 
 type Item = { key: string; description: string; amount: string; bill_client_id: string; markup_pct: number; charged: boolean; ticket_id: string };
 
@@ -433,7 +433,7 @@ export function ExpenseForm({
                         <option key={j.id} value={j.id}>Put on {j.label}</option>
                       ))}
                   </select>
-                  <div className="grid grid-cols-4 gap-1">
+                  <div className="grid grid-cols-4 sm:grid-cols-7 gap-1">
                     {MARKUPS.map((m) => (
                       <button
                         key={m}

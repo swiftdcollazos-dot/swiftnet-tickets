@@ -671,7 +671,7 @@ function expenseFields(form: FormData) {
   };
 }
 
-/** The invoice items from the expense form; each can be charged to a customer with a 10–25% markup. */
+/** The invoice items from the expense form; each can be charged to a customer with a 10–50% markup. */
 function expenseItems(form: FormData) {
   let raw: unknown;
   try {
@@ -689,7 +689,7 @@ function expenseItems(form: FormData) {
         description: String(it?.description ?? "").trim(),
         amount_cents: parseMoney(String(it?.amount ?? "")),
         bill_client_id: client || null,
-        markup_pct: client && [10, 15, 20, 25].includes(markup) ? markup : 0,
+        markup_pct: client && [10, 15, 20, 25, 30, 40, 50].includes(markup) ? markup : 0,
         charged: !!client && it?.charged === true,
         ticket_id: client && typeof it?.ticket_id === "string" && /^[0-9a-f-]{36}$/i.test(it.ticket_id) ? it.ticket_id : null,
       };
